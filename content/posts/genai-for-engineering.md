@@ -40,15 +40,171 @@ UseHugoToc: true
 # lastmod: ""
 ---
 
-## 人造的智能终于迎来了史诗级的爆发
+## 人类的智能，与人造的智能，在本质上并无不同
 
-人类的智能，与人造的智能，在本质上并无不同。
+我们先用 10 分钟速成一下 LLM。
 
-现在AI已经会自己读资料，改代码，写测试，交付一个不亚于资深开发者的工作成果。
+### 从 next token predictor 开始
 
-### 从 next token predictor 通往 AGI
+模型是一个概率机器，永远“续写”下一个token
 
-模型是一个概率机器
+$$f: X_{1...n} \to\Delta_{n+1}$$
+
+> $X_{1...n} = [我] [昨天] [吃了] [水饺] [,] [所以] [今天] [吃]$  
+> 
+> $\Delta[包子] = 0.5 $ //合理  
+> $\Delta[水饺] = 0.1 $ //有可能    
+> $\Delta[恐龙] = 0.001 $ //不太可能   
+> $\Delta[。] = 0.0001$ // 句子不完整   
+> $\Delta[飞行] = 0.00001$ // ？？？   
+> 
+> => $X_{n+1} = [包子]$
+
+这些概率怎么来的？拟合预训练数据集得到的。  
+假设我的数据文本里，有很多个都是吃完水饺吃包子，那 next token 是 “包子”概率显然就很高。  
+
+实际工程中不会一直贪心取最大值，为了避免死循环。
+
+### Chatbox
+
+加上特殊 token 做 barrier，让模型接受结构化的数据，马上变成一个问答机器，
+
+```
+history = [
+    {"role":"user", "message": "你好"}, 
+    {"role":"assistant", "message": "你好"}
+] 
+```
+
+一个这样格式的对话历史，直接翻译成 token 序列，大概长这样：
+
+> $X_{1...n} = [<user>] [你好] [</user>] [<assistant>] [你好] $  
+> 
+> $\Delta[！] = 0.5 $  
+> $\Delta[呀] = 0.2 $  
+> $\Delta[</assistant>] = 0.1 $.   
+
+特殊 token 一般不允许用户手动输入，把 unicode 字符集与特殊 token 字符集分开可以很容易做到。
+
+这个翻译很重要，这意味着模型从一个单纯的续写机器人，变成了一个接受结构化输入输出的 object。用户输入了什么内容，模型输出了什么内容，都可以直接 append 到一个 history 上。
+
+输入给的LLM的，也就是 user 那一段，叫做提示词 prompt。
+
+图片也是一样的，只要我们能有一种把图片 RGB 翻译成 token 序列的方式，就能让 LLM 识图。怎么翻译暂且略过，一般是连续空间建模的 embedding 。
+
+```
+history = [
+    {"role":"user", "message": "图上有什么？"}, 
+    {"role":"context", "content": "image:XXXXXXXXXXXXXX"}, 
+    {"role":"assistant", "message": "诶？云朵？！"}
+] 
+```
+
+看起来很完美，它似乎已经能解答人世间一切的问题了。
+
+### Chatbox + CoT = Turning Machine
+
+很不幸，
+
+$$
+f: X_{1...n} \to\Delta_{n+1},\qquad
+f\in\mathrm{TC}^{0}
+$$
+
+模型生成一个 token 消耗的算力是固定的，时空复杂度不超过 $O(n^{2})$，
+
+加了先进优化后近似 $O(n)$，
+
+这显然和智慧生物的智能差别太远，因为
+
+>Q : 998224353 x 998244353的末位数字？   
+>Q : 998224353 x 998244353的首位数字？ 
+
+完成这两个任务所需的计算量天差地别，但是只要模型固定消耗同样的计算资源，就注定有些任务完不成。
+
+我们需要给它赋予“无限长的纸带”：正式回答前，允许它随便写点什么，
+
+> Q : 998224353 x 998244353的首位数字？  
+> A : 啊让我先算算，...(此处省略 3.7k token 雷霆大思考)...，所以答案是 9。  
+
+
+提出者给它起名叫 "chain-of-thought" [arXiv:2201.11903](https://arxiv.org/abs/2201.11903) 。
+
+当时并没有提图灵完备的事情，是后人证明出来的 [arXiv:2410.03170](https://arxiv.org/abs/2410.03170) 。 
+
+今天我们有更工程化的方式：
+
+```
+history = [
+    {"role":"user", "message": "998224353 x 998244353的首位数字？"}, 
+    {"role":"think", "message": (此处省略 3.7k token 雷霆大思考)},
+    {"role":"assistant", "message": "答案是 9"}
+]
+```
+
+当然，我们不太容易获得带思维链的训练数据（没有人类会把自己的雷霆大思考完整写下来给模型学习）。通常要靠一个已经预训一半的模型 RL 得到，这里暂且略过。
+
+### Harness——操作外部环境
+
+很简单，只要在上下文里多塞点什么，和 chatbox 本质上是一样的：
+
+```
+history = [
+    {"role":"system", "message": "你有一些tool"},
+    {"role":"tool_new", "name": "这样"}, 
+    {"role":"tool_new", "name": "那样"}, 
+    {"role":"tool_new", "name": "删库跑路"}, 
+
+    {"role":"user", "message": "给我通关 GTA VI"},
+    
+    {"role":"think", "message": "什么鬼？我不会"},
+    {"role":"tool_call", "name": "删库跑路"},
+
+    {"role":"tool_output", "result": "success"},
+    
+    {"role":"assistant", "message": "拜拜"}
+]
+```
+
+这样，我们只需要写一个程序，抓到模型 append 了一个 `tool_call`，然后在自己的电脑上真正执行一遍，执行之后把结果再塞回上下文，那自然就让模型成功操作电脑了。
+
+而且格式不重要，只要塞给模型足够的信息，就能工作。
+
+### Skill——分享智慧
+
+其实也是注入上下文的一种方式，只不过你用自然语言总结了一份文档 or 抄了别人的文档。
+
+```
+history = [
+    {"role":"system", "message": "你有一些tool和一些skill"},
+    {"role":"tool_new", "name": "这样"}, 
+    {"role":"tool_new", "name": "那样"}, 
+    {"role":"tool_new", "name": "删库跑路"}, 
+    {"role":"skill_new", "name": "通关GTA6", 
+     "content":"先这样，再那样，然后再这样，最后再这样，简简单单！" }, 
+
+    {"role":"user", "message": "给我通关 GTA VI"},
+    
+    {"role":"think", "message": "哦我看看，这里有现成的skill。"},
+    {"role":"tool_call", "name": "这样"},
+    {"role":"tool_output", "result": "success"},
+
+    {"role":"tool_call", "name": "那样"},
+    {"role":"tool_output", "result": "success"},
+
+    {"role":"tool_call", "name": "这样"},
+    {"role":"tool_output", "result": "通关了"},
+    
+    {"role":"assistant", "message": "好耶"}
+]
+```
+
+我们只需要在前面实现的 harness 程序上，在恰当的时候把 skill 的内容给 append 到这个 history 上，就完活了。
+
+### 速成完毕
+
+现在你已经学会了 LLM 的基本原理，现在请挑战传奇 prompt 大师 Levent Alpöge 吧～
+
 
 ## 如何当好AI驾驶员？
 
