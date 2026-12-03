@@ -18,23 +18,20 @@
 四、列表 无序列表，嵌套项缩进两个空格：
 第一项 第二项 嵌套项 再嵌一层 第三项，结尾带公式 $\sum_{i=1}^{n} i$ 有序列表：
 第一步 第二步 子步骤 另一个子步骤 第三步 从指定编号开始：
-...</p></div><footer class=entry-footer><span title=2026-11-19T21:40:00+08:00>November 19, 2026</span>&nbsp;·&nbsp;<span>5 min</span>&nbsp;·&nbsp;<span>941 words</span>&nbsp;·&nbsp;<span>Rainie Forever</span></footer><a class=entry-link aria-label="post link to Markdown × LaTeX 渲染自检" href=https://yyc001.github.io/posts/markdown-latex-rendering-test/></a></article><article class=post-entry><header class=entry-header><h2 class=entry-hint-parent>生成式 AI 与软件工程</h2></header><div class=entry-content><p>人造的智能终于迎来了史诗级的爆发 人类的智能，与人造的智能，在本质上并无不同。
-现在AI已经会自己读资料，改代码，写测试，交付一个不亚于资深开发者的工作成果。
-从 next token predictor 通往 AGI 模型是一个概率机器
-如何当好AI驾驶员？ Spec-driven Development 有这么一群人，他们认为
-瀑布模型及其批判
-因为代码是golden truth，doc是代码在一个方向上的投影 sdd到最后你一定不会验doc的，这里就有语义漂移 我现在搞大项目，做到后面就把doc删了，缩成随代码附赠的可数个可独立验证的自然语言断言 因为doc随时可以regenerate，这些断言才反映你本来的开发意图
-之前流行过一个
-no not dont 通常我们不会给人下达明确的指令 不要X不要Y不要Z。。。。。
-但是给模型下这样的裁剪指令是可行的， 不同的人具有非常强的diversity，多人协作讨论批判头脑风暴一下基本上就能取得一个比较好的最终结果。 但是模型没有，换一次对话，不换模型，可能还是那个结果。 目前最流行的纠正模型的方案是找一个其他的模型批判一下。 暂且不清楚以后这个问题能不能得到很好地解决。
-所以给模型下大一些清晰的 不要做什么什么 不要做这个那个 的指令 是可以接受的。 可能人看起来很逆天，这个forbidden 列表越来越长很抽象。
-Control of Source Code 未来人类一定会放弃逐行 reivew 源代码
-为什么？
-你总是需要这样的代码：
-/** * @prompt 请生成一个极致优化后的汉诺塔 */ void hanoi(unsigned n) { const std::uint64_t total = (std::uint64_t{1} &lt;&lt; n) - 1; const unsigned dir1 = (n & 1u) ? 2u : 1u; for (std::uint64_t k = 1; k &lt;= total; ++k) { const unsigned d = unsigned(__builtin_ctzll(k)) + 1; const unsigned step = (d & 1u) ? dir1 : 3u - dir1; const unsigned from = unsigned((k >> d) % 3u) * step % 3u; emit(from, (from + step) % 3u); } } 它是对的，但是一般开发者看不懂。
-这个时候只有 prompt 是可以 review 的。
-我们必须接受这种事情发生。
-...</p></div><footer class=entry-footer><span title=2026-11-19T18:10:07+08:00>November 19, 2026</span>&nbsp;·&nbsp;<span>2 min</span>&nbsp;·&nbsp;<span>223 words</span>&nbsp;·&nbsp;<span>Rainie Forever</span></footer><a class=entry-link aria-label="post link to 生成式 AI 与软件工程" href=https://yyc001.github.io/posts/genai-for-engineering/></a></article><article class=post-entry><header class=entry-header><h2 class=entry-hint-parent>阅读笔记：[DAC23]MFFW</h2></header><div class=entry-content><p>一个基于数据库的K输入最大无扇出窗口重写框架 一句话简介 本文是在逻辑优化问题的数学模型 AIG化简 上做出的改进，在 EPFL benckmark 上节点数减少了 13.50% (SOTA 9.13%)。
+...</p></div><footer class=entry-footer><span title=2026-11-19T21:40:00+08:00>November 19, 2026</span>&nbsp;·&nbsp;<span>5 min</span>&nbsp;·&nbsp;<span>941 words</span>&nbsp;·&nbsp;<span>Rainie Forever</span></footer><a class=entry-link aria-label="post link to Markdown × LaTeX 渲染自检" href=https://yyc001.github.io/posts/markdown-latex-rendering-test/></a></article><article class=post-entry><header class=entry-header><h2 class=entry-hint-parent>生成式 AI 与软件工程</h2></header><div class=entry-content><p>人类的智能，与人造的智能，在本质上并无不同 我们先用 10 分钟速成一下 LLM。
+从 next token predictor 开始 模型是一个概率机器，永远“续写”下一个token
+$$f: X_{1...n} \to\Delta_{n+1}$$ $X_{1...n} = [我] [昨天] [吃了] [水饺] [,] [所以] [今天] [吃]$
+$\Delta[包子] = 0.5 $ //合理
+$\Delta[水饺] = 0.1 $ //有可能 $\Delta[恐龙] = 0.001 $ //不太可能
+$\Delta[。] = 0.0001$ // 句子不完整
+$\Delta[飞行] = 0.00001$ // ？？？
+=> $X_{n+1} = [包子]$
+这些概率怎么来的？拟合预训练数据集得到的。
+假设我的数据文本里，有很多个都是吃完水饺吃包子，那 next token 是 “包子”概率显然就很高。
+实际工程中不会一直贪心取最大值，为了避免死循环。
+Chatbox 加上特殊 token 做 barrier，让模型接受结构化的数据，马上变成一个问答机器，
+history = [ {"role":"user", "message": "你好"}, {"role":"assistant", "message": "你好"} ] 一个这样格式的对话历史，直接翻译成 token 序列，大概长这样：
+...</p></div><footer class=entry-footer><span title=2026-11-19T18:10:07+08:00>November 19, 2026</span>&nbsp;·&nbsp;<span>3 min</span>&nbsp;·&nbsp;<span>539 words</span>&nbsp;·&nbsp;<span>Rainie Forever</span></footer><a class=entry-link aria-label="post link to 生成式 AI 与软件工程" href=https://yyc001.github.io/posts/genai-for-engineering/></a></article><article class=post-entry><header class=entry-header><h2 class=entry-hint-parent>阅读笔记：[DAC23]MFFW</h2></header><div class=entry-content><p>一个基于数据库的K输入最大无扇出窗口重写框架 一句话简介 本文是在逻辑优化问题的数学模型 AIG化简 上做出的改进，在 EPFL benckmark 上节点数减少了 13.50% (SOTA 9.13%)。
 摘要 重写是一种被大多数商业逻辑综合工具广泛采用的逻辑优化方法。在本文中，我们提出了一种基于与-反相图（And-Inverted Graph, AIG）的新型重写方法。该方法不再局限于切重写（cut rewriting），而是引入了一种名为“最大无分叉窗口”（Maximum Fanout-Free Window, MFFW）的新型子结构，并利用更紧凑的实现对其进行重写。针对 MFFW，既可采用精确综合方法，也可采用启发式方法进行优化。我们提出了一个依赖数据库的框架，用于存储最优子结构以加速处理过程；同时，我们进一步提出了“半规范化”策略，以缩小数据库规模，在 4 输入 MFFW 数据库中可减少超过 98% 的条目。大量基准实验结果表明，所提框架在效果和效率上均表现优异。
 概念 Logic Optimization：给定器件库和一个逻辑电路，找出一个满足约束（时序、面积、功耗）的等价逻辑电路。
 And Inverted Graph：一种有向无环图，仅用 AND2 和 NOT 表示所有布尔逻辑，与门用顶点表示，取真/补值用边表示。
