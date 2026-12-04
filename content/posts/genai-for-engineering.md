@@ -23,15 +23,9 @@ description: '生成式 AI '
 # 文章权重，用于排序，数值越大越靠前
 weight: 1
 
-# 编辑链接设置
-editPost:
-    URL: "https://github.com/yyc001/yyc001.github.io/blob/source/content/" # 编辑页面的基础URL
-    Text: "View Source" # 编辑按钮的文本
-    appendFilePath: true # 是否在URL后追加文件路径
-
 # 显示控制
 showToc: true        # 是否显示目录
-TocOpen: true        # 目录是否默认展开
+TocOpen: false        # 目录是否默认展开
 hidemeta: false      # 是否隐藏元数据
 comments: true       # 是否启用评论
 ShowReadingTime: true
@@ -102,6 +96,16 @@ history = [
 
 输入给的LLM的，也就是 user 那一段，叫做提示词 prompt。
 
+实现一个这样的 chatbot 是非常简单的，
+```python
+history = SYSTEM_PROMPT
+while True:
+    prompt = input()
+    history.append(prompt)
+    response = model(history)
+    history.append(response)
+```
+
 ### Multimodal
 
 这里的多模态，暂且不讨论怎么生图生视频，只讨论怎么识图。
@@ -134,6 +138,8 @@ $$
 f: X_{1...n} \to\Delta_{n+1},\qquad
 f\in\mathrm{TC}^{0}
 $$
+
+TC0 是什么？
 
 模型生成一个 token 消耗的算力是固定的，时空复杂度不超过 $O(n^{2})$，
 
@@ -192,11 +198,73 @@ history = [
 
 这样，我们只需要写一个程序，抓到模型 append 了一个 `tool_call`，然后在自己的电脑上真正执行一遍，执行之后把结果再塞回上下文，那自然就让模型成功操作电脑了。
 
-而且格式不重要，只要塞给模型足够的信息，就能工作。
+大概流程呢，也非常简单，
 
-### Skill——分享智慧
+```python
+history = SYSTEM_PROMPT
+while True:
+    prompt = input()
+    history.append(prompt)
+    while True:
+        response, tool_call = model(history)
+        history.append(response)
+        if tool_call is None:
+            break
+        history.append(tool_call)
+        result = execute(tool_call)
+        hostoty.append(result)
+```
+
+你可能用过 /goal /plan 等一些列功能，但底层逻辑依然是这样的。
+
+### 速成完毕
+
+现在你已经学会了 LLM 的基本原理，现在请和 Claude 大小姐一起证明黎曼猜想吧～
+
+
+## 如何当好AI驾驶员？
+
+现在我们知道了，AI 能做什么，只取决于我们把什么东西正确地塞入了上下文。
+
+### Model Context Protocol
+
+agent 和人类使用电脑的方式是不一样的（显然）。
+
+Codex 很早就上线了 Computer Use，  
+确实是一个快速且有用的设计，但是我们通常不希望 LLM 和自己抢屏幕抢鼠标。
+
+LLM 当然有更好的方式。
+
+大家应该知道，浏览器的调试界面。  
+按 F12 调试接口，你可以清晰看到 DOM tree，有命令行可以 JS 交互，可以手工改，可以实时渲染。  
+如果你安装的是 Chrome 或者 Firefox 内核的浏览器，还支持打开一个端口，用这个调试端口与浏览器界面 IO，可以写一个单独的程序让它自动化地控制浏览器。  
+浏览器是一个相当庞大的软件工程，它的复杂程度甚至比操作系统更高。如果没有清晰可见的调试窗口，那简直太痛苦了，如果你写过 Java/Qt 的图形界面一定知道我在说什么。
+
+
+```js
+[...document.querySelectorAll('.bili-video-card')]
+  .find(c => c.querySelector('a[href*="/video/"]'))
+  ?.querySelector('.bili-video-card__info--tit')?.textContent.trim()
+```
+这不是专门为 AI 准备的，在前 AI 时代就存在。
+
+MS Office 一样有这样的接口，可以访问文档上的 object，读、写、渲染。用的是微软自家的COM。
+
+WPS也有类似的接口，你可以现场实现一个极简的 JS 加载项来做到：只实现任意object的索引与读写，直接对接上本地的端口，什么都不需要翻译，直接发请求使用。
+
+
+### Skill
 
 其实也是注入上下文的一种方式，只不过你用自然语言总结了一份文档 or 抄了别人的文档。
+
+假设有朋友分享了一个秘籍 `GTAVI/SKILL.md`
+```md
+# GTA VI 通关攻略
+1. 你先这样
+2. 再那样
+3. 然后再这样
+```
+然后你只需要在恰当的时机注入上下文里，就可以了，像这样：
 
 ```
 history = [
@@ -204,8 +272,9 @@ history = [
     {"role":"tool_new", "name": "这样"}, 
     {"role":"tool_new", "name": "那样"}, 
     {"role":"tool_new", "name": "删库跑路"}, 
+
     {"role":"skill_new", "name": "通关GTA6", 
-     "content":"先这样，再那样，然后再这样，最后再这样，简简单单！" }, 
+     "content":"# GTA VI 通关攻略\n1. 你先这样\n2. 再那样\n3. 然后再这样" }, 
 
     {"role":"user", "message": "给我通关 GTA VI"},
     
@@ -223,32 +292,19 @@ history = [
 ]
 ```
 
-我们只需要在前面实现的 harness 程序上，在恰当的时候把 skill 的内容给 append 到这个 history 上，就完活了。
+当然实际工程里不会把所有 skill 都预先塞到上下文中，往往会披露一个列表，用一个 tool call 装入。
 
-### 速成完毕
+当然，skill 对于一个 harness 并不是必须的，但是如果你舍去了这个机制，就需要其它的方案让 LLM 找到预先准备的知识：
 
-现在你已经学会了 LLM 的基本原理，现在请和 Claude 大小姐一起证明黎曼猜想吧～
+> // with skill    
+> Q : 通关GTA6   
+> A : 发现 skill 。。。。。。。。  
+> // no skill   
+> Q : GTAVI/SKILL.md 里有 GTA6 的通关秘籍，你看了之后给我通关一下。  
+> A : 好的，我先看，然后。。。。。。    
 
 
-## 如何当好AI驾驶员？
-
-现在我们知道了，AI 能做什么，只取决于我们把什么东西正确地塞入了上下文。
-
-### MCP
-
-agent 和人类使用电脑的方式是不一样的（显然）。
-
-Codex 很早就上线了 Computer Use，  
-确实是一个快速且有用的设计，但是我们通常不希望 LLM 和自己抢屏幕抢鼠标。
-
-LLM 当然有更好的方式。
-
-大家应该知道，浏览器的调试界面。  
-按 F12 调试接口，你可以清晰看到 DOM tree，有命令行可以 JS 交互，可以手工改，可以实时渲染。  
-如果你安装的是 Chrome 或者 Firefox 内核的浏览器，还支持打开一个端口，用这个调试端口与浏览器界面 IO。  
-这不是专门为 AI 准备的，在前 AI 时代就存在。浏览器是一个相当庞大的软件工程，它的复杂程度甚至比操作系统更高。
-
-MS Office 一样用这样的接口，可以访问文档上的 object，读、写、渲染。
+实现上，我们只需要在前面实现的 harness 程序上，在恰当的时候把 skill 的内容给 append 到这个 history 上，就完活了。
 
 
 ### Control of Source Code
