@@ -98,7 +98,7 @@ history = [
 
 实现一个这样的 chatbot 是非常简单的，
 ```python
-history = SYSTEM_PROMPT
+history = []
 while True:
     prompt = input()
     history.append(prompt)
@@ -181,14 +181,12 @@ history = [
 ```
 history = [
     {"role":"system", "message": "你有一些tool"},
-    {"role":"tool_new", "name": "这样"}, 
-    {"role":"tool_new", "name": "那样"}, 
-    {"role":"tool_new", "name": "删库跑路"}, 
+    {"role":"tool_list", "content": ["这样", "那样", "删库跑路"] }, 
 
     {"role":"user", "message": "给我通关 GTA VI"},
     
-    {"role":"think", "message": "什么鬼？我不会"},
-    {"role":"tool_call", "name": "删库跑路"},
+    {"role":"think", "message": "什么鬼？我不会", 
+        "tool_call": "删库跑路" },
 
     {"role":"tool_output", "result": "success"},
     
@@ -214,6 +212,8 @@ while True:
         result = execute(tool_call)
         hostoty.append(result)
 ```
+
+这样对话历史就是三个角色了：用户、模型、harness。
 
 你可能用过 /goal /plan 等一些列功能，但底层逻辑依然是这样的。
 
@@ -242,22 +242,40 @@ LLM 当然有更好的方式。
 
 
 ```js
+// B站首页第一个视频标题
 [...document.querySelectorAll('.bili-video-card')]
   .find(c => c.querySelector('a[href*="/video/"]'))
   ?.querySelector('.bili-video-card__info--tit')?.textContent.trim()
 ```
 这不是专门为 AI 准备的，在前 AI 时代就存在。
 
-MS Office 一样有这样的接口，可以访问文档上的 object，读、写、渲染。用的是微软自家的COM。
+MS Office 一样有这样的接口，可以访问文档上的 object，读、写、渲染。
 
 WPS也有类似的接口，你可以现场实现一个极简的 JS 加载项来做到：只实现任意object的索引与读写，直接对接上本地的端口，什么都不需要翻译，直接发请求使用。
+
+稍微展开讲一下微软的 COM 接口。  
+微软当初1993 年提出 COM 的野心非常宏大：规定一整套对象二进制接口，让一个进程的对象能直接被其它进程创建、使用、销毁。跨语言、跨进程、跨机器。
+
+```powershell
+# Word 这个组件的标识符，微软给每个软件统一分配的
+$clsid = [guid]'000209FF-0000-0000-C000-000000000046'
+$t     = [type]::GetTypeFromCLSID($clsid, 'REMOTE-PC', $true) # （局域网）REMOTE-PC
+$word  = [activator]::CreateInstance($t) # 新建一个（不可见的）Word 进程
+$doc = $word.Documents.Open('C:\Docs\报告.docx') # 打开文件
+$text = $doc.Paragraphs.Item(3).Range.Text # Word 的集合一律 1-based，所以是第 3 段
+$char = $text[4] # 第 5 个字符 
+"第3段第5字 = '$char'" # 结果打印到控制台
+```
+
+说实话，这套机制是成功的，否则我们几乎无法实现[在 Word 里插入一个 Excel 表格](https://www.zhihu.com/tardis/zm/art/264378544?source_id=1005)。
+
 
 
 ### Skill
 
 其实也是注入上下文的一种方式，只不过你用自然语言总结了一份文档 or 抄了别人的文档。
 
-假设有朋友分享了一个秘籍 `GTAVI/SKILL.md`
+假设有朋友分享了一个秘籍 `GTA-VI/SKILL.md`
 ```md
 # GTA VI 通关攻略
 1. 你先这样
@@ -269,23 +287,29 @@ WPS也有类似的接口，你可以现场实现一个极简的 JS 加载项来�
 ```
 history = [
     {"role":"system", "message": "你有一些tool和一些skill"},
-    {"role":"tool_new", "name": "这样"}, 
-    {"role":"tool_new", "name": "那样"}, 
-    {"role":"tool_new", "name": "删库跑路"}, 
-
-    {"role":"skill_new", "name": "通关GTA6", 
-     "content":"# GTA VI 通关攻略\n1. 你先这样\n2. 再那样\n3. 然后再这样" }, 
+    {"role":"tool_list", "content": ["这样", "那样", "删库跑路",        
+        "load_skill" ] }, 
 
     {"role":"user", "message": "给我通关 GTA VI"},
-    
-    {"role":"think", "message": "哦我看看，这里有现成的skill。"},
-    {"role":"tool_call", "name": "这样"},
+
+    {"role":"think", "message": "好像有skill",
+        "tool_call": "load_skill 通关GTA6" },
+
+    {"role":"tool_output", "result": "# GTA VI 通关攻略\n1. 你先这样\n2. 再那样\n3. 然后再这样"},
+
+    {"role":"think", "message": "load成功了，让我先这样",
+        "tool_call": "这样" },
+
     {"role":"tool_output", "result": "success"},
 
-    {"role":"tool_call", "name": "那样"},
+    {"role":"think", "message": "哦哦成功了，然后再那样",
+        "tool_call": "那样" },
+
     {"role":"tool_output", "result": "success"},
 
-    {"role":"tool_call", "name": "这样"},
+    {"role":"think", "message": "最后再这样",
+        "tool_call": "这样" },
+
     {"role":"tool_output", "result": "通关了"},
     
     {"role":"assistant", "message": "好耶"}
@@ -300,7 +324,7 @@ history = [
 > Q : 通关GTA6   
 > A : 发现 skill 。。。。。。。。  
 > // no skill   
-> Q : GTAVI/SKILL.md 里有 GTA6 的通关秘籍，你看了之后给我通关一下。  
+> Q : GTA-VI/SKILL.md 里有 GTA6 的通关秘籍，你看了之后给我通关一下。  
 > A : 好的，我先看，然后。。。。。。    
 
 
